@@ -188,10 +188,16 @@ def build_general_plan(config, module):
         blockers.append("MLIP execution adapter is not validated; planning and analysis only.")
     points = [dict(point_id=f"p{i:03d}", pressure_bar=v, fugacity_bar=fugacities[i], temperature_K=temperature)
               for i, v in enumerate(pressures)]
+    available_variants = (("rigid", "hybrid_nvt", "hybrid_npt") if md["ensemble"] == "NPT"
+                          else ("rigid", "hybrid_nvt"))
+    variants = p.get("variants", list(available_variants))
+    if (not isinstance(variants, list) or not variants or "rigid" not in variants
+            or len(variants) != len(set(variants))
+            or any(variant not in available_variants for variant in variants)):
+        raise ValueError(f"variants must be a unique nonempty subset of {available_variants} including rigid")
     cases = [dict(case_id=f"{variant}__{point['point_id']}__seed{seed}", variant=variant,
                   **point, seed=seed, expected_cycles=p["sr_cycles"])
-             for variant in (("rigid", "hybrid_nvt", "hybrid_npt") if md["ensemble"] == "NPT"
-                             else ("rigid", "hybrid_nvt")) for point in points for seed in seeds]
+             for variant in variants for point in points for seed in seeds]
     output = Path(config["output"].get("directory") or "outputs/module_D_general")
     run_id = config["output"].get("run_id")
     if run_id:

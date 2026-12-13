@@ -1,0 +1,9 @@
+{
+  "source": "https://doi.org/10.5281/zenodo.14537703",
+  "archive_file": "Structures.zip/DFT_optimized/MIL_53_Al_NP.cif",
+  "archive_md5": "f86e3bf7fd397e671dc7414e2f41b722",
+  "license": "CC BY 4.0",
+  "attribution": "Pokora et al., DFT- and GFN1-xTB-optimized structures of 5 MOFs, Zenodo (2024)",
+  "interpretation": "Guest-free DFT-optimized Al-MIL-53 narrow-pore framework derived from the CoRE SABWAU structure; not a CO2-loaded NP structure.",
+  "co2_loaded_np_validated": false
+}

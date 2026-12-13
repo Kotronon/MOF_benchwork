@@ -1,0 +1,24 @@
+bonds                                     kind=intar 2,2
+                     1                      0                      2                      1
+charges                                   kind=fltar 3
+-3.256000000000000e-01  6.512000000000000e-01 -3.256000000000000e-01
+dipoles                                   kind=none   None
+ffatype_ids                               kind=intar 3
+                     0                      1                      0
+ffatypes                                  kind=strar 2
+                 O_gas                  C_gas
+masses                                    kind=fltar 3
+ 2.916512430450000e+04  2.187466352880000e+04  2.916512430450000e+04
+numbers                                   kind=intar 3
+                     8                      6                      8
+pos                                       kind=fltar 3,3
+ 8.389740942829156e-01  7.403295455351858e+00  1.303228246040830e+01  5.309454473712482e-01
+ 9.461090521153663e+00  1.359155582733362e+01  2.229168004595806e-01  1.151888558695547e+01
+ 1.415082919425894e+01
+radii                                     kind=fltar 3
+ 0.000000000000000e+00  0.000000000000000e+00  0.000000000000000e+00
+radii2                                    kind=none   None
+rvecs                                     kind=fltar 0,3
+scope_ids                                 kind=none   None
+scopes                                    kind=none   None
+valence_charges                           kind=none   None

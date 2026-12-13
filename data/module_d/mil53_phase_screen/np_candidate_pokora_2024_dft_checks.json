@@ -1,0 +1,20 @@
+{
+  "status": "independent_dry_np_geometry_not_co2_np_validation",
+  "source_cif": "data/module_d/mil53_phase_screen/np_reference_pokora_2024_dft.cif",
+  "source_sha256": "aa550d778c57bf43da26f16bfd49805c2a251195ed6fda61aa803d49804c35b5",
+  "output": "data/module_d/mil53_phase_screen/np_candidate_pokora_2024_dft.data",
+  "output_sha256": "16d36076e6d8ab014ffa5a75ec023d6222852c52a62961eb1ab48351957a1076",
+  "atoms": 1216,
+  "quickff_bonds": 5888,
+  "covalent_bonds": 1472,
+  "volume_A3_per_4Al": 814.7020522081127,
+  "volume_ratio_to_quickff_lp": 0.544259962741144,
+  "covalent_bond_range_A": [
+    0.9717886932062818,
+    1.946533093583346
+  ],
+  "covalent_bonds_over_2_5_A": 0,
+  "atom_pairs_under_0_75_A": 0,
+  "force_stability_checked": false,
+  "co2_loaded_np_validated": false
+}
