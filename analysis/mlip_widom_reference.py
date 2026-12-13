@@ -553,7 +553,7 @@ def _write_plot(
         ),
     )
     for axis, specification in zip(axes, specifications):
-        mlip_key, reference_key, uncertainty_key, ylabel, logarithmic, title = specification
+        mlip_key, reference_key, uncertainty_key, ylabel, logarithmic, _title = specification
         available = [
             reference
             for reference in report["references"]
@@ -600,16 +600,11 @@ def _write_plot(
         axis.set_xticks(range(len(labels)), labels, rotation=18, ha="right")
         axis.set_ylabel(ylabel)
         axis.grid(axis="y", alpha=0.25)
-        axis.set_title(title)
         axis.tick_params(axis="x", labelsize=8)
         if logarithmic:
             axis.set_yscale("log")
     axes[0].legend(frameon=False, fontsize="small", loc="upper left")
-    fig.suptitle(
-        f"{report['material']}/{report['adsorbate']} at "
-        f"{report['temperature_K']:.2f} K: precision and layered validation"
-    )
-    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.tight_layout()
     fig.savefig(path, dpi=220, bbox_inches="tight")
     plt.close(fig)
 

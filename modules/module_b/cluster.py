@@ -374,7 +374,7 @@ def main(argv=None):
         environment=check_dependencies()
         _save(args.root/'environment.json',environment)
         if args.command=='prepare':
-            shutil.copyfile('docs/modules/module_b/cluster_al.md',args.root/'START_HERE.md')
+            shutil.copyfile('docs/modules/module_b.md',args.root/'START_HERE.md')
     for name in MATERIALS if args.material=='all' else [args.material]:
         path=args.root/'production'/name/'campaign.json'
         if args.command=='prepare':

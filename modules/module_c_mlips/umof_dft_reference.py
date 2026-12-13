@@ -204,16 +204,29 @@ def collect_job(job):
     return result
 
 
-def active_cp2k_pid(directory):
+def local_jobs(manifest, output):
+    """Resolve archived job names under this copy of the campaign directory."""
+    result = []
+    for job in manifest['jobs']:
+        directory = (output/'jobs'/job['name']).resolve()
+        if not directory.is_dir() or digest(directory/'cp2k.inp') != job['input_sha256']:
+            raise ValueError(f"Missing or changed CP2K input: {job['name']}")
+        result.append({**job, 'directory': str(directory)})
+    return result
+
+
+def active_cp2k_pid(directory, executable=EXECUTABLE):
     """Find a surviving CP2K worker belonging to this exact job directory."""
     directory = Path(directory).resolve()
+    if not Path('/proc').is_dir():
+        return None
     for entry in Path('/proc').iterdir():
         if not entry.name.isdigit():
             continue
         try:
             if (entry/'cwd').resolve() != directory:
                 continue
-            if (entry/'exe').resolve() != EXECUTABLE.resolve():
+            if (entry/'exe').resolve() != executable.resolve():
                 continue
             if (entry/'stat').read_text().split(') ',1)[1].split()[0] == 'Z':
                 continue
@@ -223,12 +236,12 @@ def active_cp2k_pid(directory):
     return None
 
 
-def execute_job(job, threads):
+def execute_job(job, threads, executable=EXECUTABLE):
     path=Path(job['directory'])
-    active = active_cp2k_pid(path)
+    active = active_cp2k_pid(path, executable)
     if active is not None:
         print(f'Adopting running CP2K worker {active}: {job["name"]}', flush=True)
-        while active_cp2k_pid(path) is not None:
+        while active_cp2k_pid(path, executable) is not None:
             time.sleep(2)
         result = collect_job(job)
         atomic_json(path/'status.json',{'status':'completed','adopted_pid':active})
@@ -245,7 +258,7 @@ def execute_job(job, threads):
     env=os.environ.copy(); env.update(OMP_NUM_THREADS=str(threads),OPENBLAS_NUM_THREADS='1',MKL_NUM_THREADS='1')
     start=time.monotonic()
     with (path/'launcher.log').open('w') as log:
-        process=subprocess.run([str(EXECUTABLE),'-i','cp2k.inp','-o','cp2k.out'],cwd=path,env=env,stdout=log,stderr=subprocess.STDOUT)
+        process=subprocess.run([str(executable),'-i','cp2k.inp','-o','cp2k.out'],cwd=path,env=env,stdout=log,stderr=subprocess.STDOUT)
     if process.returncode:
         atomic_json(path/'status.json',{'status':'failed','returncode':process.returncode})
         raise RuntimeError(f'CP2K exited {process.returncode}: {path}')
@@ -259,7 +272,7 @@ def collect(output):
     if digest(DIAGNOSTIC/'paired_energies.csv') != manifest['paired_energies_sha256']:
         raise ValueError('Source model energies changed after DFT preparation')
     energies={}; missing=[]
-    for job in manifest['jobs']:
+    for job in local_jobs(manifest, output):
         try: energies[job['name']]=collect_job(job)
         except (OSError,ValueError): missing.append(job['name'])
     atomic_json(output/'progress.json',{'completed':len(energies),'total':len(manifest['jobs']),'pending_or_failed':missing})
@@ -314,11 +327,12 @@ def main(argv=None):
     parser.add_argument('--output-dir',type=Path,default=OUTPUT)
     parser.add_argument('--parallel',type=int,default=2)
     parser.add_argument('--threads',type=int,default=8)
+    parser.add_argument('--cp2k-executable',type=Path,default=EXECUTABLE)
     args=parser.parse_args(argv);output=args.output_dir.resolve();output.mkdir(parents=True,exist_ok=True)
     if args.action=='status':
         manifest=json.loads((output/'manifest.json').read_text())
         result=[]
-        for job in manifest['jobs']:
+        for job in local_jobs(manifest, output):
             path=Path(job['directory'])/'status.json'
             result.append({'name':job['name'],**(json.loads(path.read_text()) if path.exists() else {'status':'pending'})})
         print(json.dumps(result,indent=2));return 0
@@ -326,15 +340,18 @@ def main(argv=None):
     with campaign_lock(output):
         if args.action=='collect':
             summary=collect(output);print(json.dumps(summary or json.loads((output/'progress.json').read_text()),indent=2));return 0
-        if args.action=='run':
+        if args.action=='run' and not (output/'manifest.json').exists():
             atomic_json(output/'run_status.json',{'status':'preparing_d4','pid':os.getpid()})
-        manifest=prepare(output)
+        manifest=json.loads((output/'manifest.json').read_text()) if (output/'manifest.json').exists() else prepare(output)
         if args.action=='prepare':
             print(f'Prepared {len(manifest["jobs"])} CP2K single points for poses {manifest["selected_sample_ids"]}');return 0
+        if not args.cp2k_executable.is_file():
+            raise FileNotFoundError(f"Missing CP2K executable: {args.cp2k_executable}")
+        jobs=local_jobs(manifest,output)
         atomic_json(output/'run_status.json',{'status':'running','pid':os.getpid(),'parallel':args.parallel,'threads_per_job':args.threads})
         failures=[]
         with ThreadPoolExecutor(max_workers=args.parallel) as pool:
-            futures={pool.submit(execute_job,job,args.threads):job for job in manifest['jobs']}
+            futures={pool.submit(execute_job,job,args.threads,args.cp2k_executable):job for job in jobs}
             for future in as_completed(futures):
                 job=futures[future]
                 try: future.result(); print('Completed',job['name'],flush=True)

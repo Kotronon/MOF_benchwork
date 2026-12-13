@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import inspect
 import json
 import math
@@ -21,6 +22,35 @@ def load_config(path: Path) -> dict:
     if config.get("schema") != "module_d.flames_umof_hybrid.v1":
         raise ValueError(f"Unsupported input schema in {path}")
     return config
+
+
+def config_digest(config: dict) -> str:
+    return hashlib.sha256(json.dumps(config, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def verify_complete_case(case_dir: Path, config: dict, model_config: dict,
+                         pressure_bar: float, seed: int) -> None:
+    """Only reuse a case whose final marker and cycle summary match this input."""
+    metadata_path = case_dir / "run_metadata.json"
+    summary_path = case_dir / "hybrid_cycle_summary.csv"
+    structure_path = case_dir / "final_structure.extxyz"
+    if not all(path.is_file() for path in (metadata_path, summary_path, structure_path)):
+        raise ValueError(f"Incomplete prior FLAMES attempt; keep for inspection: {case_dir}")
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    if (metadata.get("status") != "pilot_completed_not_convergence_claim"
+            or metadata.get("config_sha256") != config_digest(config)
+            or metadata.get("model") != model_config
+            or metadata.get("reservoir_pressure_bar") != pressure_bar
+            or metadata.get("seed") != seed):
+        raise ValueError(f"FLAMES case differs from the current input: {case_dir}")
+    with summary_path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    expected_blocks = [str(i) for i in range(1, int(config["pilot"]["hybrid_blocks"]) + 1)] + ["final_gcmc"]
+    if ([row.get("block") for row in rows] != expected_blocks
+            or any(row.get("model") != model_config["name"]
+                   or float(row.get("pressure_bar", "nan")) != pressure_bar
+                   or int(row.get("seed", -1)) != seed for row in rows)):
+        raise ValueError(f"Incomplete or changed FLAMES cycle summary: {case_dir}")
 
 
 def repository_path(value: str) -> Path:
@@ -43,8 +73,16 @@ def read_structures(config: dict):
     co2 = read(str(repository_path(config["system"]["adsorbate"]["path"])))
     if len(co2) != 3 or co2.get_chemical_formula() != "CO2":
         raise ValueError(f"Expected one CO2 molecule, got {co2.get_chemical_formula()}")
-    if len(framework) != 1216:
-        raise ValueError(f"Expected the existing 1216-atom MIL-53 framework, got {len(framework)} atoms")
+    expected_atoms = int(framework_spec.get("expected_atoms", 1216))
+    if len(framework) != expected_atoms:
+        raise ValueError(f"Expected {expected_atoms} framework atoms, got {len(framework)} atoms")
+    cutoff = float(config["pilot"]["cutoff_A"])
+    plane_spacings = [1.0 / value for value in framework.cell.reciprocal().lengths()]
+    if min(plane_spacings) <= 2.0 * cutoff:
+        raise ValueError(
+            f"Framework cell is too small for the {cutoff:g} Å cutoff: "
+            f"minimum periodic plane spacing is {min(plane_spacings):.3f} Å."
+        )
     framework.pbc = True
     co2.pbc = True
     co2.set_cell(framework.cell)
@@ -173,23 +211,42 @@ def construct_simulation(config: dict, model_config: dict, pressure_bar: float, 
             "FLAMES did not retain the requested Peng-Robinson fugacity coefficient: "
             f"expected {fugacity_coeff:.12g}, got {actual_fugacity_coeff:.12g}."
         )
-    if not callable(getattr(simulation, "md", None)):
+    if config["pilot"].get("md_ensemble") != "none" and not callable(getattr(simulation, "md", None)):
         raise RuntimeError("The installed FLAMES GCMC class has no hybrid MD method; use a FLAMES release with GCMC.md().")
     return simulation
 
 
-def run_case(config: dict, model_config: dict, pressure_bar: float, seed: int, device: str) -> None:
+def run_case(config: dict, model_config: dict, pressure_bar: float, seed: int,
+             device: str, *, skip_complete: bool = False) -> None:
     from ase.io import write
+    import torch
 
     label = f"{model_config['profile']}_p{pressure_bar:g}bar_seed{seed}"
     out_root = ROOT / config["execution"]["output_directory"]
     case_dir = out_root / label
+    if case_dir.exists() and skip_complete:
+        verify_complete_case(case_dir, config, model_config, pressure_bar, seed)
+        print(f"Already complete {label}: {case_dir}", flush=True)
+        return
     if case_dir.exists() and config["execution"].get("refuse_existing_case_directory", True):
         raise FileExistsError(f"Refusing to overwrite existing output: {case_dir}")
     case_dir.mkdir(parents=True, exist_ok=False)
 
     simulation = construct_simulation(config, model_config, pressure_bar, seed, device, case_dir)
+    if device == "cuda":
+        torch.cuda.reset_peak_memory_stats()
+
+    def gpu_memory() -> dict:
+        if device != "cuda":
+            return {"gpu_allocated_GiB": None, "gpu_reserved_GiB": None, "gpu_peak_allocated_GiB": None}
+        gib = 1024.0**3
+        return {
+            "gpu_allocated_GiB": torch.cuda.memory_allocated() / gib,
+            "gpu_reserved_GiB": torch.cuda.memory_reserved() / gib,
+            "gpu_peak_allocated_GiB": torch.cuda.max_memory_allocated() / gib,
+        }
     hybrid = config["pilot"]
+    gcmc_only = hybrid.get("md_ensemble") == "none"
     external_pressure_pa = float(config["conditions"]["external_npt_pressure_bar"]) * 100_000.0
     rows = []
     for block in range(1, int(hybrid["hybrid_blocks"]) + 1):
@@ -197,18 +254,19 @@ def run_case(config: dict, model_config: dict, pressure_bar: float, seed: int, d
         reservoir_pressure_pa = float(pressure_bar) * 100_000.0
         # FLAMES uses simulation.P for both the GCMC reservoir pressure and the MD barostat.
         # Switch only during the NPT segment so the solid is held at the requested external pressure.
-        simulation.P = external_pressure_pa
-        try:
-            simulation.md(
-                nsteps=int(hybrid["md_steps_per_block"]),
-                time_step=float(hybrid["md_timestep_fs"]),
-                ensemble=hybrid["md_ensemble"],
-                thermostat=hybrid["md_thermostat"],
-                output_interval=int(hybrid["md_output_interval"]),
-                movie_interval=int(hybrid["md_movie_interval"]),
-            )
-        finally:
-            simulation.P = reservoir_pressure_pa
+        if not gcmc_only:
+            simulation.P = external_pressure_pa
+            try:
+                simulation.md(
+                    nsteps=int(hybrid["md_steps_per_block"]),
+                    time_step=float(hybrid["md_timestep_fs"]),
+                    ensemble=hybrid["md_ensemble"],
+                    thermostat=hybrid["md_thermostat"],
+                    output_interval=int(hybrid["md_output_interval"]),
+                    movie_interval=int(hybrid["md_movie_interval"]),
+                )
+            finally:
+                simulation.P = reservoir_pressure_pa
         counts = simulation.get_number_of_adsorbates(simulation.current_system)
         n_co2 = int(counts.get("CO2", 0))
         mass_amu = float(sum(simulation.framework.get_masses()))
@@ -220,14 +278,16 @@ def run_case(config: dict, model_config: dict, pressure_bar: float, seed: int, d
             "seed": int(seed),
             "block": block,
             "gcmc_steps": int(hybrid["gcmc_steps_per_block"]),
-            "md_steps": int(hybrid["md_steps_per_block"]),
+            "md_steps": 0 if gcmc_only else int(hybrid["md_steps_per_block"]),
             "co2_molecules_at_block_end": n_co2,
             "loading_mol_kg_at_block_end": n_co2 * 1000.0 / mass_amu,
             "cell_volume_A3": volume_a3,
+            **gpu_memory(),
         })
         print(f"[{label}] block {block}/{hybrid['hybrid_blocks']}: {n_co2} CO2, {rows[-1]['loading_mol_kg_at_block_end']:.4f} mol/kg")
 
-    simulation.run(int(hybrid["final_gcmc_steps"]))
+    if int(hybrid["final_gcmc_steps"]) > 0:
+        simulation.run(int(hybrid["final_gcmc_steps"]))
     simulation.save_results()
     final_counts = simulation.get_number_of_adsorbates(simulation.current_system)
     n_co2 = int(final_counts.get("CO2", 0))
@@ -243,6 +303,7 @@ def run_case(config: dict, model_config: dict, pressure_bar: float, seed: int, d
         "co2_molecules_at_block_end": n_co2,
         "loading_mol_kg_at_block_end": n_co2 * 1000.0 / mass_amu,
         "cell_volume_A3": float(simulation.current_system.get_volume()),
+        **gpu_memory(),
     })
     with (case_dir / "hybrid_cycle_summary.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
@@ -252,6 +313,7 @@ def run_case(config: dict, model_config: dict, pressure_bar: float, seed: int, d
     (case_dir / "run_metadata.json").write_text(
         json.dumps({
             "model": model_config,
+            "config_sha256": config_digest(config),
             "reservoir_pressure_bar": float(pressure_bar),
             "external_npt_pressure_bar": float(config["conditions"]["external_npt_pressure_bar"]),
             "temperature_K": float(config["conditions"]["temperature_K"]),
@@ -262,6 +324,7 @@ def run_case(config: dict, model_config: dict, pressure_bar: float, seed: int, d
             "status": "pilot_completed_not_convergence_claim",
             "final_co2_molecules": n_co2,
             "final_loading_mol_kg": n_co2 * 1000.0 / mass_amu,
+            "gpu_memory": gpu_memory(),
         }, indent=2) + "\n",
         encoding="utf-8",
     )
@@ -276,6 +339,7 @@ def main() -> int:
     parser.add_argument("--pressure-bar", type=float, help="Run only this configured reservoir pressure.")
     parser.add_argument("--seed", type=int, help="Run only this configured seed.")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), help="Override execution.device.")
+    parser.add_argument("--skip-complete", action="store_true", help="Reuse verified complete cases; reject incomplete or changed case directories.")
     args = parser.parse_args()
 
     config = load_config(args.config.resolve())
@@ -311,7 +375,8 @@ def main() -> int:
     for model_config in models:
         for pressure in pressures:
             for seed in seeds:
-                run_case(config, model_config, float(pressure), int(seed), device)
+                run_case(config, model_config, float(pressure), int(seed), device,
+                         skip_complete=args.skip_complete)
     return 0
 
 

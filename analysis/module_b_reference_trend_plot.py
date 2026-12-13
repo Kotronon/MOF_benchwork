@@ -75,9 +75,10 @@ def _simulation_series(run_dir: Path) -> list[dict[str, Any]]:
             name: float(values["gas_phase_mole_fraction"])
             for name, values in components.items()
         }
+        seed_count = len(point.get("seeds", []))
+        seed_label = f" ({seed_count} seeds)" if seed_count else ""
         simulation_label = (
-            f"Simulation {mixture['CO2'] * 100:g}/{mixture['N2'] * 100:g}; "
-            "excess (converted)"
+            f"Simulation{seed_label}; excess converted"
         )
         component_values = {
             name: float(values["mean_molecules"])
@@ -85,6 +86,7 @@ def _simulation_series(run_dir: Path) -> list[dict[str, Any]]:
         }
         row: dict[str, Any] = {
             "source": simulation_label,
+            "seeds": point.get("seeds", []),
             "pressure_bar": pressure,
             "co2_mole_fraction": mixture["CO2"],
             "n2_mole_fraction": mixture["N2"],
@@ -293,7 +295,6 @@ def _write_plot(rows: list[dict[str, Any]], path: Path) -> None:
                 label="_nolegend_",
             )
 
-    axes[0].set_title("Component uptake")
     axes[0].set_ylabel("Uptake (mmol/g)")
     
     uptake_handles = [
@@ -333,7 +334,6 @@ def _write_plot(rows: list[dict[str, Any]], path: Path) -> None:
         handletextpad=1.0,
         numpoints=1,
     )
-    axes[1].set_title("Selectivity calculated from each dataset")
     axes[1].set_ylabel("CO2/N2 selectivity")
     axes[1].legend(handles=source_handles, frameon=False, fontsize=8, loc="upper left")
     for axis in axes:
@@ -346,23 +346,6 @@ def _write_plot(rows: list[dict[str, Any]], path: Path) -> None:
         axis.grid(True, which="minor", color="#eceeeb", linewidth=0.5)
         axis.spines[["top", "right"]].set_visible(False)
     simulation = next(row for row in rows if row["source"].startswith("Simulation"))
-    matching_feed = all(
-        abs(row["co2_mole_fraction"] - simulation["co2_mole_fraction"]) < 1e-6
-        and abs(row["n2_mole_fraction"] - simulation["n2_mole_fraction"]) < 1e-6
-        for row in rows
-        if "NIST" in row["source"]
-    )
-    comparison_scope = (
-        "Same feed composition; different adsorption bases; not a quantitative validation"
-        if matching_feed
-        else "Different gas compositions and/or adsorption bases; not a quantitative validation"
-    )
-    figure.suptitle(
-        f"IRMOF-1 CO2/N2: qualitative trend comparison ({', '.join(sources)})\n"
-        f"{comparison_scope}",
-        fontsize=13,
-        y=1.03,
-    )
     figure.tight_layout()
     figure.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(figure)
@@ -434,15 +417,18 @@ def create_reference_trend_plot(
         "Simulation bands show the local convergence report's 95% intervals. "
         "No uncertainty was available for the digitized/reference points."
         if any(row.get("co2_ci95_lower_mmol_g") is not None for row in simulation_rows)
-        else "The simulation has only one independent seed, so no seed-level 95% confidence interval is available."
+        else (
+            "No simulation confidence intervals were available to plot; the run summary records "
+            f"{len(simulation_rows[0].get('seeds', [])) or 'an unspecified number of'} independent seed(s)."
+        )
     )
     note_path.write_text(
         "# Qualitative reference trend comparison\n\n"
-        f"The figure overlays the local {co2_percent:g}/{n2_percent:g} absolute-uptake simulation with "
-        f"{'; '.join(plotted_references)}. NIST points are shown as tabulated, without "
-        "composition correction, basis conversion or interpolation. Selectivity values "
-        "are computed from each dataset's own component uptake and gas composition. "
-        "Use the figure only to inspect broad trends; it is not a quantitative validation.\n\n"
+        f"The figure overlays the local {co2_percent:g}/{n2_percent:g} simulation with "
+        f"{'; '.join(plotted_references)}. The simulation's absolute loadings are converted to "
+        "excess using a pore volume of 0.845545 cm^3/g; NIST points are left at their reported excess "
+        "values. Selectivity is calculated from each dataset's own component uptakes and feed "
+        "composition. This supports a broad trend comparison, not a quantitative validation.\n\n"
         f"{uncertainty_note}\n",
         encoding="utf-8",
     )

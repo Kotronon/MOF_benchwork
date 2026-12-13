@@ -15,7 +15,7 @@ import re
 import shutil
 
 REFERENCE = Path(__file__).parents[2] / "data/module_d/mil53_al_reference"
-SOURCE_README = Path(__file__).parents[2] / "docs/references/mil53_al_reference_source.md"
+SOURCE_README = Path(__file__).parents[2] / "data/module_d/mil53_al_reference/README.md"
 KB_KCAL = 0.00198720425864083
 COULOMB_REAL = 332.06371  # LAMMPS real units, same constant as the source tables
 

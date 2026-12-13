@@ -41,9 +41,8 @@ def main():
     for package in ("modules", "analysis"):
         (root / package / "__init__.py").write_text('"""Standalone Module D runtime."""\n')
     shutil.copyfile(REPO / "scripts/run_module_d_mil53.py", root / "run_mil53.py")
-    shutil.copyfile(REPO / "docs/modules/module_d/mil53_cluster.md", root / "README.md")
+    shutil.copyfile(REPO / "docs/modules/module_d.md", root / "README.md")
     shutil.copytree(REPO / "data/module_d/mil53_al_reference", root / "source_reference")
-    shutil.copyfile(REPO / "docs/references/mil53_al_reference_source.md", root / "source_reference/README.md")
     shutil.copyfile(REPO / "data/module_d/mil53_co2_pilot/ATTRIBUTION.txt", root / "ATTRIBUTION.txt")
     manifest = {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
                 for path in sorted(root.rglob("*")) if path.is_file()}
