@@ -157,11 +157,10 @@ def create_report(run_directory, output_directory, stage='gcmc_pilot', reference
             ax.plot([p['pressure_bar'] for p in visible_reference],
                     [p['loading_mol_per_kg'] for p in visible_reference],
                     'D--', color='#222222', lw=2, ms=4, label=reference['label'], zorder=5)
-    for ax, heading in zip(axes, ('Full pressure range', 'Logarithmic pressure axis')):
-        ax.set(xlabel='Pressure (bar)', ylabel='Absolute loading (mol/kg = mmol/g)', title=heading)
+    for ax in axes:
+        ax.set(xlabel='Pressure (bar)', ylabel='Absolute loading (mol/kg = mmol/g)')
         ax.grid(alpha=.2); ax.set_ylim(bottom=0)
     axes[0].legend(fontsize=8)
-    fig.suptitle(title+'\nMean ± sample SD across seeds; convergence not established', fontsize=12)
     save(fig, 'isotherm_comparison')
 
     if reference:

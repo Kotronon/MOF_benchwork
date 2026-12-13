@@ -31,19 +31,15 @@ Eine GPU-Allokation mit dem vorhandenen FLAMES/MACE-Python verwenden. Zuerst
 den günstigeren 1-bar-Fall und seine GPU-Speicherausgabe prüfen:
 
 ```bash
-python3 scripts/run_module_d_mil53_flames_umof.py \
-  input_json_files/module_d_mof5_control/flames_mh_rigid.json \
-  --dry-run
-python3 scripts/run_module_d_mil53_flames_umof.py \
-  input_json_files/module_d_mof5_control/flames_mh_rigid.json \
+python3 scripts/run_module_d_mof5_control.py --dry-run
+python3 scripts/run_module_d_mof5_control.py \
   --device cuda --pressure-bar 1 --skip-complete
 ```
 
 Danach den 5-bar-Fall starten:
 
 ```bash
-python3 scripts/run_module_d_mil53_flames_umof.py \
-  input_json_files/module_d_mof5_control/flames_mh_rigid.json \
+python3 scripts/run_module_d_mof5_control.py \
   --device cuda --pressure-bar 5 --skip-complete
 ```
 
@@ -69,8 +65,12 @@ Nach beiden FLAMES-Fällen erzeugt derselbe Aufruf ohne `--check`
 python3 scripts/analyze_module_d_mof5_control.py
 ```
 
-Die Auswertung mittelt FLAMES-Blockendwerte 6–15 und stellt sie den
-klassischen Produktionsmitteln gegenüber. Eine Abweichung lässt sich wegen
+Die Auswertung verwendet den von FLAMES berichteten absoluten Mittelwert nach
+seiner automatischen Equilibrierungsgrenze und führt die Blockendwerte 6–15
+als groben Zusatzcheck auf. Beim bereits vorhandenen 1-bar-Lauf sind das
+0,529181 mol/kg nach FLAMES-Auswertung (Equilibrierungsgrenze Schritt 6000)
+gegenüber 0,926176 mol/kg klassisch; der 5-bar-FLAMES-Fall fehlt derzeit noch.
+Eine Abweichung lässt sich wegen
 der verschiedenen Potentiale und Stichprobenlängen nicht allein einer Engine
 zuschreiben. Für eine genaue Ursachenanalyse folgen dann fixierte
 Einzelpunktenergien derselben CO₂-Posen mit beiden Potentialen.

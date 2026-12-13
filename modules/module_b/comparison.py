@@ -324,9 +324,9 @@ def plot(curve,target):
                 x=[r['training_points'] if axis=='points' else r['cost']['total_seed_wall_seconds']/3600 for r in rows]
                 y=[r['regions']['overall']['metrics'][component]['rmse_molecules_per_cell'] for r in rows]
                 ax.plot(x,y,'o-',label=strategy)
-                ax.set(xlabel='Training states' if axis=='points' else 'Sum of seed runtimes / h',ylabel='Holdout RMSE / molecules per cell',title=component)
+                ax.set(xlabel='Training states' if axis=='points' else 'Sum of seed runtimes / h',
+                       ylabel=f'{component} holdout RMSE / molecules per cell')
                 if rows:ax.legend()
-    fig.suptitle('MOF-5 pilot comparison: shared holdouts, common initial design')
     fig.savefig(target/'learning_curve.png',dpi=160);plt.close(fig)
 
 

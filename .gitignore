@@ -257,4 +257,7 @@ output/
 # Historical LaTeX drafts and generated documentation are not source guides.
 docs/old/
 docs/_build/
-docs/
+docs/idp_submission/
+docs/figures/
+# Personal research reviews; exclude from repository and manuscript deliverables.
+/private/

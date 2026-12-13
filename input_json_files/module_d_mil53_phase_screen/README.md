@@ -26,10 +26,9 @@ python3 scripts/analyze_module_d_two_phase_isotherm.py
 ```
 
 Die Analyse schreibt `reports/module_d_cause_audit_2026-11-23/
-two_phase_branch_comparison.json`. Sie zeigt beide Zweige und die unteren
-und oberen Aufnahmegrenzen einer Mischung bei 5 und 7 bar; sie setzt **keine**
-Phasenanteile. Optional können mit `--lp` und `--np` andere abgeschlossene
-Kampagnen verglichen werden.
+lp_cp_geometry_diagnostic.json`. Sie vergleicht starre LP- und CP-Geometrien
+bei 5 und 7 bar; daraus folgt keine CO₂-NP-/LP-Mischungsisotherme. Optional
+können mit `--lp` und `--np` andere abgeschlossene Kampagnen verglichen werden.
 
 `scripts/prepare_module_d_two_phase_isotherm.py` hat zusätzlich passende
 starre Siebenpunkt-Pläne bei 298 K vorbereitet (0,1 bis 10 bar). Beide haben
@@ -72,8 +71,9 @@ Auf dem Cluster wird kein Lauf durch diese Vorbereitung automatisch gestartet.
 - **LP-Kandidat:** `data/module_d/mil53_co2_pilot/dry.data`, die bisherige
   publizierte trockene QuickFF-Struktur mit 1216 Gerüstatomen. Ihre Phasenform
   und trockene Equilibrierung sind noch keine experimentelle Validierung.
-- **NP-Kandidat:** `data/1004911-1004912.cif` enthält CCDC 1004911, eine
-  gastfreie enge Al-MIL-53-Struktur (Al₄C₃₂H₂₀O₂₀; 893,49 Å³ pro
+- **CP-Kandidat (historisch „NP“ genannt):** `data/1004911-1004912.cif`
+  enthält CCDC 1004911, eine druckinduzierte geschlossene Al-MIL-53-Struktur
+  (Al₄C₃₂H₂₀O₂₀; 893,49 Å³ pro
   konventioneller Zelle). `python3 scripts/prepare_module_d_np_from_ccdc.py`
   überträgt sie auf die 1216 QuickFF-Atom-IDs und schreibt
   `data/module_d/mil53_phase_screen/np_candidate_ccdc1004911.data` sowie

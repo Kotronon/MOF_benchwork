@@ -22,11 +22,11 @@ DEFAULT_OUT = ROOT / "reports/module_d_cause_audit_2026-11-23/pose_energy_mh.jso
 EV_TO_KCAL_MOL = 23.060547830619
 
 
-def load_poses() -> list[dict]:
-    records = json.loads((POSES / "manifest.json").read_text())
+def load_poses(poses: Path) -> list[dict]:
+    records = json.loads((poses / "manifest.json").read_text())
     for record in records:
         prefix = record["prefix"]
-        paths = {part: POSES / f"{prefix}_{part}.extxyz"
+        paths = {part: poses / f"{prefix}_{part}.extxyz"
                  for part in ("host", "co2", "host_co2")}
         atoms = {part: read(path) for part, path in paths.items()}
         if [len(atoms[part]) for part in paths] != [1216, 3, 1219]:
@@ -46,10 +46,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
     parser.add_argument("--dtype", choices=("float32", "float64"), default="float32")
+    parser.add_argument("--poses", type=Path, default=POSES,
+                        help="Directory with pose manifest and host/CO2/complex extxyz triplets")
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs without loading MACE")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args()
-    records = load_poses()
+    records = load_poses(args.poses.resolve())
     if not CHECKPOINT.is_file():
         raise FileNotFoundError(CHECKPOINT)
     if args.dry_run:

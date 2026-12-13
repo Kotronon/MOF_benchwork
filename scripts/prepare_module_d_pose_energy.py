@@ -89,8 +89,11 @@ def add_guest(host_data: str, guest, cell) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--poses", type=Path, default=POSES,
+                        help="Directory with pose manifest and host/CO2/complex extxyz triplets")
     args = parser.parse_args()
     out = args.directory.resolve()
+    poses = args.poses.resolve()
     potential = json.loads(CONFIG.read_text())["benchmark"]["flexibility"]["potential"]
     coefficients = potential["coefficients"]
     pre_data = [line for line in coefficients if line.startswith(("special_bonds ", "pair_modify "))]
@@ -106,7 +109,7 @@ def main() -> None:
     source = HOST_SOURCE.read_text()
     source_atoms = read(HOST_SOURCE, format="lammps-data", atom_style="full",
                         Z_of_type=Z_OF_TYPE)
-    manifest = json.loads((POSES / "manifest.json").read_text())
+    manifest = json.loads((poses / "manifest.json").read_text())
     records = []
     for record in manifest:
         prefix = record["prefix"]
@@ -120,9 +123,9 @@ def main() -> None:
                 raise FileExistsError(f"Potential table changed: {target_table}")
             if not target_table.exists():
                 shutil.copyfile(source_table, target_table)
-        host_path = POSES / f"{prefix}_host.extxyz"
-        guest_path = POSES / f"{prefix}_co2.extxyz"
-        complex_path = POSES / f"{prefix}_host_co2.extxyz"
+        host_path = poses / f"{prefix}_host.extxyz"
+        guest_path = poses / f"{prefix}_co2.extxyz"
+        complex_path = poses / f"{prefix}_host_co2.extxyz"
         host, guest, complex_atoms = read(host_path), read(guest_path), read(complex_path)
         if (len(host) != 1216 or len(guest) != 3 or len(complex_atoms) != 1219
                 or host.get_chemical_symbols() + guest.get_chemical_symbols()
